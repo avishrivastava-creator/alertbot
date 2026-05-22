@@ -111,6 +111,8 @@ def send_telegram(message: str):
 
 # ── Route ─────────────────────────────────────────────────────────────────────
 
+import threading
+
 @app.route("/webhook", methods=["POST"])
 def webhook():
     try:
@@ -118,24 +120,22 @@ def webhook():
     except Exception:
         return jsonify({"error": "invalid JSON"}), 400
 
-    # Optional secret check
     if WEBHOOK_SECRET and data.get("secret") != WEBHOOK_SECRET:
         return jsonify({"error": "unauthorized"}), 403
 
     signal  = parse_signal(data)
     message = build_message(signal)
-
     print(f"\n[Alert] {message}\n")
 
-    send_discord(message)
-    send_telegram(message)
+    # Reply to TradingView immediately
+    # Send Discord + Telegram in background thread
+    def send_alerts():
+        send_discord(message)
+        send_telegram(message)
+
+    threading.Thread(target=send_alerts, daemon=True).start()
 
     return jsonify({"status": "ok", "ticker": signal["ticker"]}), 200
-
-
-@app.route("/health", methods=["GET"])
-def health():
-    return jsonify({"status": "running", "time": datetime.now().isoformat()}), 200
 
 
 # ── Entry ─────────────────────────────────────────────────────────────────────
